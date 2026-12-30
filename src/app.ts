@@ -225,6 +225,11 @@ app.get('/', (req: Request, res: Response) => {
         description: "Acta de inventario: serial único, PDF (pdfActa), esNn, dirección de incautación, funcionario que acompaña y enlace al reconocimiento por idReconocimientoIncautacion. Lista en /paginated y /stream; alta y edición multipart (parte 'info' + archivo)."
       },
       {
+        method: "GET|POST|PATCH|DELETE",
+        path: "/operativa/formularioGeo[/:modulo/:id]",
+        description: "Formularios con georreferenciación por módulo (pqrsd, operativos, reiterativas, estructuras): lista (también /paginated), detalle, alta, edición y borrado. Proxy a SISDEP."
+      },
+      {
         method: "GET",
         path: "/operativa/sectorInterno",
         description: "Territorios."
@@ -2467,6 +2472,128 @@ app.delete('/operativa/actaInventario/:id', asyncHandler(async (req: Request, re
     res.status(upstream.status).json(upstream.data || { success: true });
   } catch (error: any) {
     handleProxyError(error, res, 'DELETE /api/operativa/actaInventario/:id');
+  }
+}));
+
+// ============================================================
+// Operativa — Formularios con georreferenciación (SIVEP)
+// Proxy passthrough a SISDEP. Las respuestas se conservan tal cual.
+// SISDEP tiene una tabla por módulo (formularioGeoPqrsd, etc.).
+// ============================================================
+
+const MODULOS_FORMULARIO_GEO = ['pqrsd', 'operativos', 'reiterativas', 'estructuras'];
+
+function requireModuloFormularioGeo(req: Request, res: Response): string | null {
+  const modulo = String(req.params.modulo ?? '');
+  if (!MODULOS_FORMULARIO_GEO.includes(modulo)) {
+    res.status(400).json({
+      success: false,
+      message: 'Módulo inválido. Debe ser pqrsd, operativos, reiterativas o estructuras.'
+    });
+    return null;
+  }
+  return modulo;
+}
+
+// IMPORTANTE: /paginated debe registrarse antes que /:modulo/:id para que
+// Express no capture "paginated" como módulo dinámico.
+
+app.get('/operativa/formularioGeo/paginated', asyncHandler(async (req: Request, res: Response) => {
+  const authToken = requireToken(req, res);
+  if (!authToken) return;
+  try {
+    const upstream = await axios.get(
+      `${sisdepBaseUrl}/api/operativa/formularioGeo/paginated`,
+      buildAxiosConfig(authToken, req.query)
+    );
+    res.status(upstream.status).json(upstream.data);
+  } catch (error: any) {
+    handleProxyError(error, res, 'GET /api/operativa/formularioGeo/paginated');
+  }
+}));
+
+app.get('/operativa/formularioGeo', asyncHandler(async (req: Request, res: Response) => {
+  const authToken = requireToken(req, res);
+  if (!authToken) return;
+  try {
+    const upstream = await axios.get(
+      `${sisdepBaseUrl}/api/operativa/formularioGeo`,
+      buildAxiosConfig(authToken, req.query)
+    );
+    res.status(upstream.status).json(upstream.data);
+  } catch (error: any) {
+    handleProxyError(error, res, 'GET /api/operativa/formularioGeo');
+  }
+}));
+
+app.get('/operativa/formularioGeo/:modulo/:id', asyncHandler(async (req: Request, res: Response) => {
+  const authToken = requireToken(req, res);
+  if (!authToken) return;
+  const modulo = requireModuloFormularioGeo(req, res);
+  if (!modulo) return;
+  const id = requireNumericId(req, res);
+  if (!id) return;
+  try {
+    const upstream = await axios.get(
+      `${sisdepBaseUrl}/api/operativa/formularioGeo/${modulo}/${id}`,
+      buildAxiosConfig(authToken)
+    );
+    res.status(upstream.status).json(upstream.data);
+  } catch (error: any) {
+    handleProxyError(error, res, 'GET /api/operativa/formularioGeo/:modulo/:id');
+  }
+}));
+
+app.post('/operativa/formularioGeo', asyncHandler(async (req: Request, res: Response) => {
+  const authToken = requireToken(req, res);
+  if (!authToken) return;
+  try {
+    const upstream = await axios.post(
+      `${sisdepBaseUrl}/api/operativa/formularioGeo`,
+      req.body,
+      buildAxiosConfig(authToken)
+    );
+    res.status(upstream.status).json(upstream.data);
+  } catch (error: any) {
+    handleProxyError(error, res, 'POST /api/operativa/formularioGeo');
+  }
+}));
+
+app.patch('/operativa/formularioGeo/:modulo/:id', asyncHandler(async (req: Request, res: Response) => {
+  const authToken = requireToken(req, res);
+  if (!authToken) return;
+  const modulo = requireModuloFormularioGeo(req, res);
+  if (!modulo) return;
+  const id = requireNumericId(req, res);
+  if (!id) return;
+  try {
+    const upstream = await axios.patch(
+      `${sisdepBaseUrl}/api/operativa/formularioGeo/${modulo}/${id}`,
+      req.body,
+      buildAxiosConfig(authToken)
+    );
+    res.status(upstream.status).json(upstream.data);
+  } catch (error: any) {
+    handleProxyError(error, res, 'PATCH /api/operativa/formularioGeo/:modulo/:id');
+  }
+}));
+
+app.delete('/operativa/formularioGeo/:modulo/:id', asyncHandler(async (req: Request, res: Response) => {
+  const authToken = requireToken(req, res);
+  if (!authToken) return;
+  const modulo = requireModuloFormularioGeo(req, res);
+  if (!modulo) return;
+  const id = requireNumericId(req, res);
+  if (!id) return;
+  try {
+    const upstream = await axios.delete(
+      `${sisdepBaseUrl}/api/operativa/formularioGeo/${modulo}/${id}`,
+      buildAxiosConfig(authToken)
+    );
+    // Axios convierte un cuerpo vacío en "", no en null.
+    res.status(upstream.status).json(upstream.data || { success: true });
+  } catch (error: any) {
+    handleProxyError(error, res, 'DELETE /api/operativa/formularioGeo/:modulo/:id');
   }
 }));
 
